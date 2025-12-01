@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IUGB Handwriting AI Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- General Light Theme Setup --- */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FFFFFF; /* Pure white base for a clean look */
+            min-height: 100vh;
+            color: #1F2937; /* Dark gray text */
+            overflow-x: hidden;
+        }
+
+        /* --- Colorful, Animated Background Layer --- */
+        .bg-gradient-shapes {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            opacity: 0.25;
+            background: 
+                /* Top-left blue shape */
+                radial-gradient(circle at 15% 25%, rgba(0, 51, 102, 0.6) 0%, transparent 45%), 
+                /* Bottom-right yellow shape */
+                radial-gradient(circle at 85% 75%, rgba(255, 195, 0, 0.5) 0%, transparent 40%),
+                /* Overall light background wash */
+                linear-gradient(135deg, #F3F8FF 0%, #FFFFFF 100%); 
+            background-size: 200% 200%;
+            background-blend-mode: multiply;
+            animation: moveGradient 18s ease-in-out infinite alternate;
+        }
+
+        @keyframes moveGradient {
+            0% { background-position: 0% 0%, 100% 100%, 0% 0%; }
+            100% { background-position: 10% 20%, 90% 80%, 10% 10%; }
+        }
+
+        /* --- IUGB Color Definitions --- */
+        .iugb-blue-bg { background-color: #003366; } /* Deep corporate blue */
+        .iugb-blue-text { color: #003366; }
+        .iugb-yellow-text { color: #FFC300; } /* Vibrant Yellow */
+        .iugb-yellow-bg { background-color: #FFC300; }
+
+        /* --- Custom Component Styles --- */
+        /* Hero Box subtle floating animation */
+        .floating-box {
+            animation: float 4s ease-in-out infinite;
+            transition: all 0.3s ease;
+        }
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+            100% { transform: translateY(0px); }
+        }
+
+        /* Primary Action Button Style (Blue Gradient) */
+        .primary-action-btn {
+            background: linear-gradient(135deg, #003366 0%, #004d99 100%); 
+            border: 1px solid rgba(255,255,255,0.2);
+            transition: transform 0.2s ease-out, box-shadow 0.2s ease-out, background 0.2s ease;
+        }
+        .primary-action-btn:hover {
+            background: linear-gradient(135deg, #004d99 0%, #003366 100%);
+            transform: translateY(-1px); 
+            box-shadow: 0 8px 20px rgba(0, 51, 102, 0.4);
+        }
+
+        /* Canvas Style */
+        #drawingCanvas {
+            border: 2px solid #003366;
+            background-color: white;
+            cursor: crosshair;
+            box-shadow: 0 0 25px rgba(0, 51, 102, 0.15);
+            border-radius: 1.5rem;
+            width: 280px; 
+            height: 280px;
+        }
+        @media (max-width: 350px) {
+            #drawingCanvas {
+                width: 220px; 
+                height: 220px;
+            }
+        }
+
+        /* Tool Button Active State */
+        .tool-btn.active-tool {
+            background-color: #FFC300;
+            border-color: #FFC300;
+            color: #003366;
+            box-shadow: 0 4px 10px rgba(255, 195, 0, 0.4);
+        }
+
+        /* Toast Container for custom alerts */
+        #toastContainer {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 50; 
+            pointer-events: none; 
+        }
+        .toast {
+            animation: slideIn 0.3s ease-out forwards, fadeOut 0.5s ease-in 2.5s forwards;
+            color: white; 
+        }
+        @keyframes slideIn {
+            0% { opacity: 0; transform: translateX(100%); }
+            100% { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes fadeOut {
+            0% { opacity: 1; }
+            100% { opacity: 0; }
+        }
+
+        /* Modal specific styles */
+        .modal {
+            transition: opacity 0.3s ease-in-out, visibility 0.3s ease-in-out;
+        }
+        .modal.hidden {
+            opacity: 0;
+            visibility: hidden;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="bg-gradient-shapes"></div>
+
+    <div id="toastContainer">
+        </div>
+
+    <nav class="fixed top-0 left-0 w-full flex justify-between p-6 z-30 bg-white/70 backdrop-blur-md shadow-sm">
+        <div class="flex items-center space-x-2">
+            <div class="flex items-center space-x-3">
+                
+                <div class="w-12 h-12 rounded-full flex-shrink-0 overflow-hidden shadow-lg border-2 border-[#003366]">
+                    <img src="/mnt/data/iugb_logo.png"
+                         onerror="this.src='https://placehold.co/48x48/003366/ffffff?text=IUGB';"
+                         alt="IUGB Official Logo" class="w-full h-full object-cover">
+                </div>
+                
+                <div class="flex flex-col leading-snug">
+                    <span class="text-xs text-gray-500 font-semibold uppercase tracking-widest">
+                        International University of Grand Bassam
+                    </span>
+                    <span class="text-xl font-extrabold iugb-blue-text"> 
+                        Handwriting AI
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="space-x-4">
+            <button onclick="resetApp()" class="px-5 py-2 text-sm font-semibold rounded-xl bg-gray-100 border border-gray-300 hover:bg-gray-200 text-gray-700 transition">
+                Start Over
+            </button>
+            <button id="authButton" onclick="openAuthModal()" class="px-5 py-2 text-sm font-semibold rounded-xl primary-action-btn text-white shadow-md shadow-blue-500/30">
+                Login
+            </button>
+        </div>
+    </nav>
+
+    <div class="min-h-screen flex items-center justify-center p-4 pt-24 relative z-10"> 
+        <div id="app-container" class="floating-box bg-white p-8 md:p-12 rounded-3xl shadow-xl max-w-xl w-full border border-gray-200">
+            
+            <div id="statusMessage" class="text-center mb-4 hidden">
+                <div class="inline-block bg-yellow-100 text-yellow-800 p-3 rounded-lg text-sm font-semibold border border-yellow-300">
+                    <span class="animate-pulse">Analyzing</span> - The AI is deciphering the secrets in your handwriting...
+                </div>
+            </div>
+
+            <div id="step-0-welcome" class="text-center">
+                <div class="flex flex-col items-center justify-center mb-8">
+                    <div class="w-32 h-32 rounded-full mb-6 mx-auto overflow-hidden shadow-2xl border-4 border-[#FFC300]">
+                        <img src="/mnt/data/iugb_logo.png"
+                             onerror="this.src='https://placehold.co/128x128/003366/ffffff?text=IUGB';"
+                             alt="IUGB Official Logo" class="w-full h-full object-cover">
+                    </div>
+
+                    <h1 class="text-4xl md:text-5xl font-extrabold iugb-blue-text">
+                        Handwriting AI Challenge
+                    </h1>
+                    
+                    <p class="text-lg font-medium text-gray-500 mt-2">
+                        A cutting-edge project from IUGB
+                    </p>
+                </div>
+
+                <p class="text-xl md:text-2xl font-light italic mb-10 text-gray-700 border-t border-b border-gray-300 py-4">
+                    "Do you dare test our AI? Let's see if our machine can decipher the secrets hidden in your unique handwriting!"
+                </p>
+
+                <button onclick="showStep(1)" class="px-10 py-4 rounded-xl iugb-yellow-bg text-gray-900 text-xl font-bold hover:bg-yellow-400 transition transform hover:scale-[1.03] shadow-lg shadow-yellow-500/50">
+                    Challenge the AI
+                </button>
+            </div>
+
+            <div id="step-1-mode-select" class="hidden">
+                <h1 class="text-3xl font-bold mb-4 text-center iugb-blue-text">How do you want to input your text?</h1>
+                <p class="text-center mb-10 text-gray-600">Select whether you want to draw directly on the screen or upload a photo of handwriting.</p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <button onclick="showStep(2, 'draw')" class="p-6 rounded-2xl bg-white border-2 border-gray-200 hover:border-[#003366] transition-all duration-300 transform hover:scale-[1.02] shadow-md hover:shadow-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-10 h-10 mx-auto mb-3 iugb-blue-text">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0l2.652 2.652" />
+                        </svg>
+                        <span class="block text-xl font-semibold iugb-blue-text">Draw on Canvas</span>
+                        <span class="block text-sm text-gray-500">Use your mouse or touch screen.</span>
+                    </button>
+
+                    <button onclick="showStep(2, 'upload')" class="p-6 rounded-2xl bg-white border-2 border-gray-200 hover:border-[#FFC300] transition-all duration-300 transform hover:scale-[1.02] shadow-md hover:shadow-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-10 h-10 mx-auto mb-3 iugb-yellow-text">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                        </svg>
+                        <span class="block text-xl font-semibold iugb-blue-text">Upload Image</span>
+                        <span class="block text-sm text-gray-500">PNG, JPG, JPEG, GIF.</span>
+                    </button>
+                </div>
+            </div>
+
+            <div id="step-2-draw" class="hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center iugb-blue-text">Draw your character or word below</h2>
+                <div class="flex flex-col items-center space-y-4">
+                    <canvas id="drawingCanvas" width="280" height="280"></canvas>
+                    <div class="flex space-x-4">
+                        
+                        <button id="penBtn" onclick="setTool('pen')" class="tool-btn px-3 py-2 rounded-xl border border-gray-300 transition text-gray-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931z" /></svg>
+                        </button>
+                        <button id="eraseBtn" onclick="setTool('eraser')" class="tool-btn px-3 py-2 rounded-xl border border-gray-300 transition text-gray-700">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-6 h-6"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.166m-1.022.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79M5.5 5.79L18.5 5.79" /></svg>
+                        </button>
+
+                        <button onclick="clearCanvas()" class="px-6 py-2 rounded-xl bg-gray-200 hover:bg-gray-300 transition font-semibold text-gray-700">
+                            Clear
+                        </button>
+                        <button onclick="handlePrediction(3, 'draw')" class="primary-action-btn px-8 py-2 rounded-xl text-white font-semibold shadow-md shadow-blue-500/30">
+                            Predict Handwriting
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="step-2-upload" class="hidden">
+                <h2 class="text-2xl font-bold mb-4 text-center iugb-blue-text">Upload your handwriting image</h2>
+                <p class="text-center mb-6 text-gray-600">First, select the expected file format.</p>
+
+                <div class="flex flex-col items-center space-y-6 w-full">
+                    
+                    <div class="w-full">
+                        <label for="fileTypeSelect" class="block text-sm font-medium mb-2 text-gray-700">Select File Type:</label>
+                        <select id="fileTypeSelect" 
+                                 onchange="updateFileInputAccept(this.value)"
+                                 class="w-full p-3 rounded-xl bg-gray-100 border border-gray-300 text-gray-800 focus:ring-[#FFC300] focus:border-[#FFC300] transition">
+                            <option value="" disabled selected>-- Choose File Format --</option>
+                            <option value="png">PNG Image (*.png)</option>
+                            <option value="jpeg">JPG/JPEG Image (*.jpg, *.jpeg)</option>
+                            <option value="gif">GIF Image (*.gif)</option>
+                            <option value="webp">WEBP Image (*.webp)</option>
+                        </select>
+                    </div>
+
+                    <div id="fileInputContainer" class="w-full hidden space-y-6 flex flex-col items-center">
+                        <label for="imageInput" class="cursor-pointer px-6 py-3 rounded-xl bg-white border-2 border-dashed border-gray-400 hover:border-[#003366] transition duration-300 text-center w-full shadow-inner text-gray-700">
+                            <span id="fileInputLabel" class="block font-medium">Select file (based on your choice above)</span>
+                            <input type="file" id="imageInput" class="hidden">
+                        </label>
+
+                        <img id="preview" class="max-w-xs max-h-48 rounded-lg shadow-xl hidden border-2 border-gray-300 object-contain">
+                    </div>
+
+                    <button onclick="handlePrediction(3, 'upload')" id="uploadPredictButton" class="px-8 py-3 rounded-xl iugb-yellow-bg text-gray-900 font-bold hover:bg-yellow-400 transition shadow-md shadow-yellow-500/50 disabled:opacity-50" disabled>
+                        Predict Uploaded Image
+                    </button>
+                </div>
+            </div>
+
+            <div id="step-3-result" class="hidden">
+                <h2 class="text-2xl font-bold mb-6 text-center iugb-blue-text">Prediction Complete!</h2>
+
+                <div class="bg-gray-100 p-6 rounded-2xl border border-gray-300 shadow-inner">
+                    <h3 class="text-lg font-medium mb-3 text-gray-700">AI Recognized Text:</h3>
+                    
+                    <div class="flex items-center space-x-4">
+                        <div id="resultBox" class="flex-grow bg-white p-4 rounded-xl text-3xl font-mono border border-gray-300 overflow-x-auto text-gray-900">
+                            The recognized text will appear here.
+                        </div>
+                        <button onclick="copyResult()" class="primary-action-btn p-3 rounded-xl text-white transition transform active:scale-95 shadow-md shadow-blue-500/30" title="Copy to Clipboard">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v2.25A2.25 2.25 0 0113.5 21h-7.5A2.25 2.25 0 014 18.75V5.25A2.25 2.25 0 016.25 3h5.75m3.75 4.5l2.25 2.25m0 0l2.25 2.25M17.25 9.75L12 15m0 0l-5.25-5.25m0 0l-2.25-2.25m0 0V4.5A2.25 2.25 0 016.25 2h7.5" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mt-8 text-center">
+                    <button onclick="showStep(1)" class="px-8 py-3 rounded-xl bg-gray-200 hover:bg-gray-300 transition font-semibold text-gray-700">
+                        Start New Prediction
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="authModal" class="modal hidden fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" onclick="closeAuthModal()">
+        <div class="bg-white p-8 rounded-xl shadow-2xl max-w-sm w-full border border-gray-300" onclick="event.stopPropagation()">
+            <h2 id="authTitle" class="text-2xl font-bold mb-6 text-center iugb-blue-text">Log In</h2>
+            <form id="authForm" onsubmit="event.preventDefault(); handleLoginOrSignup()">
+                <div class="mb-4">
+                    <label for="email" class="block text-sm font-medium mb-1 text-gray-700">Email</label>
+                    <input type="email" id="email" required
+                           class="w-full p-3 rounded-lg bg-gray-100 border border-gray-300 text-gray-900 focus:border-[#FFC300] focus:ring-[#FFC300] transition"
+                           placeholder="your.email@example.com">
+                </div>
+                <div class="mb-6">
+                    <label for="password" class="block text-sm font-medium mb-1 text-gray-700">Password</label>
+                    <input type="password" id="password" required minlength="6"
+                           class="w-full p-3 rounded-lg bg-gray-100 border border-gray-300 text-gray-900 focus:border-[#FFC300] focus:ring-[#FFC300] transition"
+                           placeholder="Enter your password (min 6 chars)">
+                </div>
+                
+                <button type="submit" id="submitAuthButton"
+                         class="w-full py-3 rounded-xl primary-action-btn font-semibold text-white shadow-md shadow-blue-500/30">
+                    Login
+                </button>
+            </form>
+
+            <div class="mt-6 text-center">
+                <button id="toggleAuthMode" onclick="toggleAuthMode()" class="text-sm text-gray-500 hover:text-gray-900 transition">
+                    New user? Click here to Sign Up.
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // --- Flask Backend Integration ---
+        let userId = null;
+        let authMode = 'login'; // 'login' or 'signup'
+        
+        // Check authentication status on page load
+        async function checkAuthStatus() {
+            try {
+                const response = await fetch('/api/check_auth');
+                const data = await response.json();
+                if (data.authenticated) {
+                    userId = data.email;
+                    updateAuthUI(true, data.email);
+                } else {
+                    userId = null;
+                    updateAuthUI(false);
+                }
+            } catch (error) {
+                console.error('Auth check failed:', error);
+            }
+        }
+        
+        // Initialize auth check on page load
+        checkAuthStatus();
+
+        // --- View Management and Canvas Logic ---
+        let currentStep = 0; 
+        let inputMode = '';
+        const appContainer = document.getElementById('app-container');
+        const statusMessage = document.getElementById('statusMessage');
+        const authButton = document.getElementById('authButton');
+        const authModal = document.getElementById('authModal');
+        const authTitle = document.getElementById('authTitle');
+        const submitAuthButton = document.getElementById('submitAuthButton');
+        const toggleAuthModeButton = document.getElementById('toggleAuthMode');
+        
+        // --- Step Management ---
+        function showStep(step, mode = '') {
+            currentStep = step;
+            inputMode = mode;
+            
+            // Hide all steps
+            document.getElementById('step-0-welcome').classList.add('hidden');
+            document.getElementById('step-1-mode-select').classList.add('hidden');
+            document.getElementById('step-2-draw').classList.add('hidden');
+            document.getElementById('step-2-upload').classList.add('hidden');
+            document.getElementById('step-3-result').classList.add('hidden');
+            statusMessage.classList.add('hidden');
+
+            // Reset container size for specific steps
+            appContainer.classList.remove('max-w-2xl');
+            appContainer.classList.add('max-w-xl');
+
+            // Show the correct step
+            if (step === 0) {
+                document.getElementById('step-0-welcome').classList.remove('hidden');
+            } else if (step === 1) {
+                document.getElementById('step-1-mode-select').classList.remove('hidden');
+            } else if (step === 2) {
+                appContainer.classList.add('max-w-2xl'); // Use wider container for drawing/upload
+                if (mode === 'draw') {
+                    document.getElementById('step-2-draw').classList.remove('hidden');
+                    initCanvas();
+                } else if (mode === 'upload') {
+                    document.getElementById('step-2-upload').classList.remove('hidden');
+                    resetUploadState(false);
+                }
+            } else if (step === 3) {
+                document.getElementById('step-3-result').classList.remove('hidden');
+            }
+        }
+        window.showStep = showStep; // Expose to global scope for inline HTML calls
+
+        function resetApp() {
+            showStep(0); // Go back to welcome screen
+            clearCanvas(); // Clear canvas just in case
+            resetUploadState(true); // Clear file selection
+        }
+        window.resetApp = resetApp;
+
+
+        // --- Drawing Canvas Logic ---
+        let canvas, ctx, isDrawing = false, lastX = 0, lastY = 0;
+
+        function initCanvas() {
+            canvas = document.getElementById('drawingCanvas');
+            if (!canvas) return; 
+
+            ctx = canvas.getContext('2d');
+            ctx.lineWidth = 15;
+            ctx.lineCap = 'round';
+            // Start with pen settings
+            ctx.strokeStyle = 'black'; 
+            ctx.globalCompositeOperation = 'source-over'; 
+
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+            
+            // Touch events
+            canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const touch = e.touches[0];
+                startDrawing({ offsetX: touch.clientX - rect.left, offsetY: touch.clientY - rect.top });
+            }, false);
+            canvas.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                const rect = canvas.getBoundingClientRect();
+                const touch = e.touches[0];
+                draw({ offsetX: touch.clientX - rect.left, offsetY: touch.clientY - rect.top });
+            }, false);
+            canvas.addEventListener('touchend', stopDrawing, false);
+            canvas.addEventListener('touchcancel', stopDrawing, false);
+
+            clearCanvas();
+            setTool('pen'); // Set pen as default active tool
+        }
+
+        function setTool(tool) {
+            const penBtn = document.getElementById('penBtn');
+            const eraseBtn = document.getElementById('eraseBtn');
+
+            // Reset active state
+            penBtn.classList.remove('active-tool');
+            eraseBtn.classList.remove('active-tool');
+
+            if (tool === 'pen') {
+                ctx.strokeStyle = 'black';
+                ctx.globalCompositeOperation = 'source-over'; // Standard drawing
+                penBtn.classList.add('active-tool');
+            } else if (tool === 'eraser') {
+                ctx.globalCompositeOperation = 'destination-out'; // Erase effect
+                eraseBtn.classList.add('active-tool');
+            }
+        }
+        window.setTool = setTool;
+
+        function startDrawing(e) {
+            isDrawing = true;
+            const x = e.offsetX !== undefined ? e.offsetX : e.clientX; 
+            const y = e.offsetY !== undefined ? e.offsetY : e.clientY;
+            [lastX, lastY] = [x, y];
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+        }
+
+        function draw(e) {
+            if (!isDrawing || !ctx) return;
+            // Use getBoundingClientRect for touch/responsiveness to map to actual canvas size
+            const rect = canvas.getBoundingClientRect();
+            const currentX = (e.clientX - rect.left) * (canvas.width / rect.width);
+            const currentY = (e.clientY - rect.top) * (canvas.height / rect.height);
+
+            ctx.lineTo(currentX, currentY);
+            ctx.stroke();
+            [lastX, lastY] = [currentX, currentY];
+        }
+
+        function stopDrawing() {
+            isDrawing = false;
+        }
+
+        function clearCanvas() {
+            if (ctx && canvas) {
+                // Save context state before drawing white (for erase functionality to work correctly)
+                const originalGlobalCompositeOperation = ctx.globalCompositeOperation;
+                
+                ctx.fillStyle = "white";
+                ctx.globalCompositeOperation = 'source-over'; // Temporarily switch to paint mode
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                
+                // Restore original state
+                ctx.globalCompositeOperation = originalGlobalCompositeOperation;
+            }
+        }
+        window.clearCanvas = clearCanvas;
+
+        function isCanvasBlank(canvas) {
+             if (!canvas || !canvas.getContext) return true; 
+             const context = canvas.getContext('2d');
+             const pixelData = context.getImageData(0, 0, canvas.width, canvas.height).data;
+             // Check if all pixels are white (255, 255, 255, 255)
+             for (let i = 0; i < pixelData.length; i += 4) {
+                 if (pixelData[i] !== 255 || pixelData[i + 1] !== 255 || pixelData[i + 2] !== 255 || pixelData[i + 3] !== 255) {
+                     return false;
+                 }
+             }
+             return true;
+        }
+
+
+        // --- Upload/File Type Logic ---
+        const MIME_TYPES = {
+            'png': 'image/png', 'jpeg': 'image/jpeg, image/jpg', 'gif': 'image/gif', 'webp': 'image/webp'
+        };
+
+        function updateFileInputAccept(selectedType) {
+            const fileInput = document.getElementById('imageInput');
+            const container = document.getElementById('fileInputContainer');
+            const predictButton = document.getElementById('uploadPredictButton');
+
+            if (selectedType && MIME_TYPES[selectedType]) {
+                fileInput.accept = MIME_TYPES[selectedType];
+                container.classList.remove('hidden');
+                // Check if a file is already selected to re-enable button
+                if (!fileInput.files.length) {
+                    predictButton.disabled = true;
+                } else {
+                    predictButton.disabled = false;
+                }
+            } else {
+                fileInput.accept = '';
+                container.classList.add('hidden');
+                predictButton.disabled = true;
+            }
+            
+            fileInput.value = '';
+            document.getElementById('preview').classList.add('hidden');
+            document.getElementById('preview').src = '';
+            document.getElementById('fileTypeSelect').value = selectedType; // Ensure select box value is updated
+            document.getElementById('fileInputLabel').textContent = 'Select file (based on your choice above)';
+        }
+        window.updateFileInputAccept = updateFileInputAccept;
+
+        function resetUploadState(resetTypeSelect = true) {
+            const fileInput = document.getElementById('imageInput');
+            const preview = document.getElementById('preview');
+            const select = document.getElementById('fileTypeSelect');
+
+            if (resetTypeSelect) {
+                select.selectedIndex = 0; // Reset to "-- Choose File Format --"
+            }
+            fileInput.value = ''; // Clear file input
+            preview.src = '';
+            preview.classList.add('hidden');
+            document.getElementById('fileInputContainer').classList.add('hidden');
+            document.getElementById('uploadPredictButton').disabled = true;
+            document.getElementById('fileInputLabel').textContent = 'Select file (based on your choice above)';
+        }
+        window.resetUploadState = resetUploadState;
+
+        document.getElementById("imageInput").addEventListener("change", function(e) {
+            const file = e.target.files[0];
+            const img = document.getElementById("preview");
+            const button = document.getElementById("uploadPredictButton");
+            const label = document.getElementById("fileInputLabel");
+
+            if (file) {
+                img.classList.remove('hidden');
+                img.src = URL.createObjectURL(file);
+                button.disabled = false;
+                label.textContent = `File Selected: ${file.name}`;
+            } else {
+                img.classList.add('hidden');
+                img.src = '';
+                button.disabled = true;
+                label.textContent = 'Select file (based on your choice above)';
+            }
+        });
+
+        // --- Core Prediction Logic ---
+        async function handlePrediction(nextStep, mode) {
+            const fileInput = document.getElementById('imageInput');
+            
+            // Validation
+            if (mode === 'upload' && (!fileInput.files.length || !document.getElementById('preview').src)) {
+                showToast("Please select a file type AND upload an image first.", 'error');
+                return;
+            }
+            if (mode === 'draw' && isCanvasBlank(canvas)) {
+                showToast("Please draw something on the canvas first.", 'error');
+                return;
+            }
+
+            // Show Loading State
+            statusMessage.classList.remove('hidden');
+            
+            try {
+                let response;
+                
+                if (mode === 'draw') {
+                    // Convert canvas to base64 image
+                    const canvasData = canvas.toDataURL('image/png');
+                    
+                    // Send to Flask backend
+                    response = await fetch('/predict_base64', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ image: canvasData })
+                    });
+                } else {
+                    // Upload file
+                    const formData = new FormData();
+                    formData.append('image', fileInput.files[0]);
+                    
+                    response = await fetch('/predict', {
+                        method: 'POST',
+                        body: formData
+                    });
+                }
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    statusMessage.classList.add('hidden');
+                    document.getElementById('resultBox').textContent = data.prediction;
+                    showStep(nextStep);
+                    showToast(`Prediction successful! Confidence: ${data.confidence}%`, 'success');
+                } else {
+                    throw new Error(data.error || 'Prediction failed');
+                }
+            } catch (error) {
+                statusMessage.classList.add('hidden');
+                showToast(`Error: ${error.message}`, 'error');
+                console.error('Prediction error:', error);
+            }
+        }
+        window.handlePrediction = handlePrediction;
+
+        // --- Copy to Clipboard Functionality ---
+        function copyResult() {
+            const resultText = document.getElementById('resultBox').textContent;
+            navigator.clipboard.writeText(resultText).then(() => {
+                 showToast('Text copied to clipboard!', 'success');
+            }).catch(err => {
+                 console.error('Copy failed:', err);
+                 showToast('Failed to copy text. Please try manually.', 'error');
+            });
+        }
+        window.copyResult = copyResult;
+
+        // --- Toast Notifications ---
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            
+            let bgColor = 'bg-gray-700';
+            if (type === 'success') bgColor = 'bg-green-600';
+            else if (type === 'error') bgColor = 'bg-red-600';
+            else if (type === 'warning') bgColor = 'bg-yellow-600';
+
+            toast.className = `toast p-4 mb-3 rounded-lg shadow-xl text-sm font-semibold ${bgColor}`;
+            toast.textContent = message;
+            
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.remove();
+            }, 3000);
+        }
+
+        // --- Auth Modal Logic ---
+        function openAuthModal() {
+            if (userId) {
+                handleLogout(); // If logged in, button is Logout
+                return;
+            }
+            authModal.classList.remove('hidden');
+        }
+        window.openAuthModal = openAuthModal;
+
+        function closeAuthModal() {
+            authModal.classList.add('hidden');
+        }
+
+        function toggleAuthMode() {
+            authMode = authMode === 'login' ? 'signup' : 'login';
+            if (authMode === 'login') {
+                authTitle.textContent = 'Log In';
+                submitAuthButton.textContent = 'Login';
+                toggleAuthModeButton.textContent = 'New user? Click here to Sign Up.';
+            } else {
+                authTitle.textContent = 'Sign Up';
+                submitAuthButton.textContent = 'Register';
+                toggleAuthModeButton.textContent = 'Already have an account? Click here to Log In.';
+            }
+        }
+
+        async function handleLoginOrSignup() {
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            const endpoint = authMode === 'login' ? '/api/login' : '/api/register';
+
+            try {
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email, password })
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    userId = email;
+                    updateAuthUI(true, email);
+                    showToast(authMode === 'login' ? 'Login successful!' : 'Registration successful! You are now logged in.', 'success');
+                    closeAuthModal();
+                    document.getElementById('authForm').reset();
+                } else {
+                    showToast(data.error || `${authMode === 'login' ? 'Login' : 'Registration'} failed`, 'error');
+                }
+            } catch (error) {
+                showToast(`${authMode === 'login' ? 'Login' : 'Registration'} failed: ${error.message}`, 'error');
+                console.error('Auth error:', error);
+            }
+        }
+
+        async function handleLogout() {
+            try {
+                const response = await fetch('/api/logout', {
+                    method: 'POST'
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    userId = null;
+                    updateAuthUI(false);
+                    showToast('Logged out successfully.', 'info');
+                } else {
+                    throw new Error(data.error || 'Logout failed');
+                }
+            } catch (error) {
+                showToast('Logout failed.', 'error');
+                console.error('Logout error:', error);
+            }
+        }
+
+        function updateAuthUI(isLoggedIn, email = 'Login') {
+            if (isLoggedIn) {
+                authButton.textContent = `Logout (${email.split('@')[0]})`;
+                authButton.setAttribute('onclick', 'handleLogout()');
+            } else {
+                authButton.textContent = 'Login';
+                authButton.setAttribute('onclick', 'openAuthModal()');
+            }
+        }
+        window.handleLogout = handleLogout;
+
+        // --- Initial Load ---
+        document.addEventListener('DOMContentLoaded', () => {
+            showStep(0); // Start on the Welcome page
+            checkAuthStatus(); // Check auth status on page load
+        });
+
+    </script>
+</body>
+</html>
